@@ -2,7 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "django": {
-      "root": "backend"
+      "root": "backend",
+      "framework": "django",
+      "entrypoint": "config.wsgi:application"
     },
     "react": {
       "root": "frontend"
