@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api.ts";
 import AuthForm from "./AuthForm.tsx";
+import ForgotPassword from "./ForgotPassword.tsx";
+import ResetPassword from "./ResetPassword.tsx";
 import Lists from "./Lists.tsx";
 import Toast, { makeToast, ToastMessage } from "./Toast.tsx";
 import { useDarkMode } from "./useDarkMode.ts";
@@ -11,8 +13,17 @@ interface MeResponse {
   email: string | null;
 }
 
+type AuthView = "login" | "forgot" | "reset";
+
+/** Read the initial view from the URL path so /reset-password lands correctly. */
+function initialAuthView(): AuthView {
+  if (window.location.pathname === "/reset-password") return "reset";
+  return "login";
+}
+
 export default function App() {
   const [email, setEmail] = useState<string | null | undefined>(undefined);
+  const [authView, setAuthView] = useState<AuthView>(initialAuthView);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scheme, setScheme] = useDarkMode();
@@ -38,10 +49,17 @@ export default function App() {
     try {
       await api("auth/logout/", "POST");
       setEmail(null);
+      setAuthView("login");
       check();
     } catch (e) {
       addToast(e instanceof Error ? e.message : "Logout failed.", "error");
     }
+  }
+
+  function handleResetDone(): void {
+    // Clear the token from the URL so a refresh doesn't resubmit.
+    window.history.replaceState({}, "", "/");
+    setAuthView("login");
   }
 
   return (
@@ -58,14 +76,12 @@ export default function App() {
         </span>
 
         <div className="header-actions">
-          {/* Desktop: sign-out only (theme switch lives in sidebar) */}
           {!isMobile && email && (
             <button className="btn-ghost btn-sm" onClick={logout}>
               Sign out
             </button>
           )}
-          {/* Mobile: hamburger/menu button */}
-          {isMobile && (
+          {isMobile && !!email && (
             <button
               className="btn-ghost btn-sm btn-icon"
               onClick={() => setMenuOpen(true)}
@@ -90,10 +106,24 @@ export default function App() {
       {/* ---- Page content ---- */}
       <main className="app-main">
         {email === undefined && <p className="loading-hint">Loading…</p>}
-        {email === null && (
-          <AuthForm onDone={setEmail} addToast={addToast} />
+
+        {email === null && authView === "login" && (
+          <AuthForm
+            onDone={setEmail}
+            addToast={addToast}
+            onForgotPassword={() => setAuthView("forgot")}
+          />
         )}
-        {email && (
+
+        {email === null && authView === "forgot" && (
+          <ForgotPassword onBack={() => setAuthView("login")} />
+        )}
+
+        {authView === "reset" && (
+          <ResetPassword onDone={handleResetDone} />
+        )}
+
+        {email && authView !== "reset" && (
           <Lists
             key={email}
             onSignedOut={() => setEmail(null)}
@@ -105,7 +135,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile drawer */}
       {menuOpen && (
         <MobileMenu
           onClose={() => setMenuOpen(false)}

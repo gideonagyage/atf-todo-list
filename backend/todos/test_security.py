@@ -6,6 +6,8 @@ Each test class maps to one audit category.  Tests are written to ATTACK the
 app, not to trust it.  A test passes when the app correctly rejects the attack.
 """
 
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from rest_framework.test import APIClient, APITestCase
@@ -377,17 +379,27 @@ class BruteForceAndPasswordTests(APITestCase):
         """
         PostgresRateThrottle allows 20 requests per minute per IP.
         After 21 rapid attempts the API must return 429.
-        The test database is shared in-process so DB state accumulates
-        across requests exactly as it would in production.
+
+        Time is frozen so all 21 requests land in the same window even when
+        the test runner is slow.  A unique IP prevents interference from
+        other tests that also exercise the throttle.
         """
+        import uuid
         from todos.models import AuthAttempt
-        AuthAttempt.objects.all().delete()
-        for i in range(21):
-            r = self.client.post("/api/auth/login/",
-                                 {"email": "brute@sec.test",
-                                     "password": f"wrong{i}"},
-                                 format="json")
-        # The 21st (or earlier) must be throttled.
+
+        ip = f"10.bf.{uuid.uuid4().hex[:6]}"
+        AuthAttempt.objects.filter(identifier=ip).delete()
+
+        FROZEN = 1_700_000_060  # arbitrary fixed timestamp
+        with patch("todos.throttle.time") as mock_time:
+            mock_time.time.return_value = float(FROZEN)
+            for i in range(21):
+                r = self.client.post(
+                    "/api/auth/login/",
+                    {"email": "brute@sec.test", "password": f"wrong{i}"},
+                    format="json",
+                    REMOTE_ADDR=ip,
+                )
         self.assertEqual(r.status_code, 429)
 
     def test_password_not_in_response_body(self):
@@ -553,7 +565,7 @@ class PostgresRateThrottleTests(APITestCase):
         for i in range(20):
             r = self._login(password=f"wrong{i}")
             self.assertNotEqual(r.status_code, 429,
-                f"Request {i+1} was throttled unexpectedly")
+                                f"Request {i+1} was throttled unexpectedly")
 
     def test_twenty_first_attempt_throttled(self):
         """The 21st attempt within the same window must return 429."""
@@ -608,7 +620,7 @@ class PostgresRateThrottleTests(APITestCase):
                           {"email": "throttle@sec.test", "password": "nope"},
                           format="json")
         self.assertNotEqual(r.status_code, 429,
-            "client_b was incorrectly throttled by client_a's counter")
+                            "client_b was incorrectly throttled by client_a's counter")
 
     def test_authattempt_rows_cleaned_up(self):
         """
