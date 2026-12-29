@@ -23,4 +23,4 @@ dependencies = [
 [tool.vercel]
 # Vercel detects manage.py and reads WSGI_APPLICATION from settings.
 # Explicit entrypoint is not needed but shown here for clarity.
-# entrypoint = "config.wsgi:application"
+entrypoint = "config.wsgi:application"
