@@ -81,7 +81,7 @@ export default function App() {
               Sign out
             </button>
           )}
-          {isMobile && (
+          {isMobile && !!email && (
             <button
               className="btn-ghost btn-sm btn-icon"
               onClick={() => setMenuOpen(true)}
