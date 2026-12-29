@@ -46,7 +46,8 @@ export default function AuthForm({ onDone, addToast }: AuthFormProps) {
         <div className="auth-brand">
           <svg width="32" height="32" viewBox="0 0 22 22" fill="none" aria-hidden="true">
             <rect width="22" height="22" rx="6" fill="#4f6ef7" />
-            <path d="M6 11.5l3.5 3.5 6.5-7" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M6 11.5l3.5 3.5 6.5-7" stroke="#fff" strokeWidth="2.2"
+              strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <span>StepUp Lists</span>
         </div>
@@ -97,10 +98,7 @@ export default function AuthForm({ onDone, addToast }: AuthFormProps) {
           <button
             type="button"
             className="btn-link"
-            onClick={() => {
-              setMode(isSignup ? "login" : "signup");
-              setError("");
-            }}
+            onClick={() => { setMode(isSignup ? "login" : "signup"); setError(""); }}
           >
             {isSignup ? "Sign in" : "Create account"}
           </button>

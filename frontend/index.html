@@ -5,6 +5,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>StepUp Lists</title>
+  <!--
+    Anti-flash: runs synchronously before first paint.
+    Reads localStorage and applies "dark" class immediately so the page
+    never flashes white before React mounts.
+    Does NOT use any module syntax — must be a classic blocking script.
+  -->
+  <script>
+    (function () {
+      var stored = localStorage.getItem("color-scheme");
+      var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var useDark = stored === "dark" || (stored !== "light" && prefersDark);
+      if (useDark) document.documentElement.classList.add("dark");
+    })();
+  </script>
 </head>
 
 <body>

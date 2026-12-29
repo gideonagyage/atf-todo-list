@@ -3,8 +3,10 @@ import { api } from "./api.ts";
 import Items from "./Items.tsx";
 import AddForm from "./AddForm.tsx";
 import Dialog from "./Dialog.tsx";
+import ThemeSwitch from "./ThemeSwitch.tsx";
 import { ToastMessage } from "./Toast.tsx";
 import { useIsMobile } from "./useIsMobile.ts";
+import { ColorScheme } from "./useDarkMode.ts";
 
 interface List {
   id: number;
@@ -15,6 +17,9 @@ interface List {
 interface ListsProps {
   onSignedOut: () => void;
   addToast: (text: string, kind: ToastMessage["kind"]) => void;
+  scheme: ColorScheme;
+  setScheme: (s: ColorScheme) => void;
+  onSignOut: () => void;
 }
 
 type DialogState =
@@ -31,7 +36,7 @@ function readHistoryListId(): number | null {
   }
 }
 
-export default function Lists({ onSignedOut, addToast }: ListsProps) {
+export default function Lists({ onSignedOut, addToast, scheme, setScheme }: ListsProps) {
   const isMobile = useIsMobile();
   const [lists, setLists] = useState<List[] | null>(null);
   const [selected, setSelected] = useState<number | null>(readHistoryListId);
@@ -59,39 +64,34 @@ export default function Lists({ onSignedOut, addToast }: ListsProps) {
     setLists(data);
   };
 
-  useEffect(() => {
-    run(refresh);
-  }, []);
+  useEffect(() => { run(refresh); }, []);
 
-  // Seed history state on first mount so refresh restores the right screen.
   useEffect(() => {
     history.replaceState({ listId: selected }, "");
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Navigate: push a history entry and update selected.
   const navigate = useCallback((listId: number | null) => {
     setSelected(listId);
     history.pushState({ listId }, "");
   }, []);
 
-  // Browser / phone back button.
   useEffect(() => {
     function onPop(e: PopStateEvent) {
-      const s = e.state as { listId?: number | null } | null;
+      const s = e.state as { listId?: number | null; drawerOpen?: boolean } | null;
+      // Ignore drawer-open entries — MobileMenu handles those.
+      if (s?.drawerOpen) return;
       setSelected(s?.listId ?? null);
     }
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  // Keep history.state in sync when selected changes from non-nav sources.
   useEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; return; }
-    const current = (history.state as { listId?: number | null })?.listId;
-    if (current !== selected) history.replaceState({ listId: selected }, "");
+    const cur = (history.state as { listId?: number | null })?.listId;
+    if (cur !== selected) history.replaceState({ listId: selected }, "");
   }, [selected]);
 
-  // ---- derived current list ----
   const current: List | null = lists
     ? (lists.find((l) => l.id === selected) ?? null)
     : null;
@@ -145,8 +145,7 @@ export default function Lists({ onSignedOut, addToast }: ListsProps) {
     setDialog(null);
   }
 
-  // ---- shared items panel ----
-  // Rendered exactly once, inside whichever container is active.
+  // ---- shared items panel (rendered exactly once) ----
   const itemsPanel = current ? (
     <>
       <div className="panel-header">
@@ -178,56 +177,69 @@ export default function Lists({ onSignedOut, addToast }: ListsProps) {
     <div className="workspace">
 
       {/* ================================================================
-          DESKTOP: sidebar + panel (hidden on mobile via CSS)
+          DESKTOP sidebar — fixed height, only list-nav scrolls
           ================================================================ */}
       <aside className="sidebar">
-        <div className="sidebar-header">
-          <h2 className="sidebar-title">My lists</h2>
-        </div>
-        <AddForm
-          placeholder="New list name"
-          buttonLabel="Create"
-          maxLength={100}
-          onAdd={create}
-        />
-        {lists.length === 0 ? (
-          <div className="empty-state empty-state--sidebar">
-            <p>No lists yet.</p>
-            <p>Type a name above to create your first one.</p>
+        {/* Top: heading + create form + list nav (scrollable) */}
+        <div className="sidebar-scroll">
+          <div className="sidebar-header">
+            <h2 className="sidebar-title">My lists</h2>
           </div>
-        ) : (
-          <nav className="list-nav" aria-label="Your lists">
-            {lists.map((l) => (
-              <button
-                key={l.id}
-                className={`list-nav-item${l.id === (current?.id ?? -1) ? " list-nav-item--active" : ""}`}
-                onClick={() => navigate(l.id)}
-              >
-                <span className="list-nav-name">{l.name}</span>
-                <span className="list-nav-badge" aria-label={`${l.open_count} open`}>
-                  {l.open_count}
-                </span>
-              </button>
-            ))}
-          </nav>
-        )}
+          <AddForm
+            placeholder="New list name"
+            buttonLabel="Create"
+            maxLength={100}
+            onAdd={create}
+          />
+          {lists.length === 0 ? (
+            <div className="empty-state empty-state--sidebar">
+              <p>No lists yet.</p>
+              <p>Type a name above to create your first one.</p>
+            </div>
+          ) : (
+            <nav className="list-nav" aria-label="Your lists">
+              {lists.map((l) => (
+                <button
+                  key={l.id}
+                  className={`list-nav-item${l.id === (current?.id ?? -1) ? " list-nav-item--active" : ""}`}
+                  onClick={() => navigate(l.id)}
+                >
+                  <span className="list-nav-name">{l.name}</span>
+                  <span className="list-nav-badge" aria-label={`${l.open_count} open`}>
+                    {l.open_count}
+                  </span>
+                </button>
+              ))}
+            </nav>
+          )}
+        </div>
+
+        {/* Bottom: theme switch — always visible, never scrolls away */}
+        <div className="sidebar-footer">
+          <span className="sidebar-footer-label">Theme</span>
+          <ThemeSwitch scheme={scheme} setScheme={setScheme} full />
+        </div>
       </aside>
 
+      {/* ================================================================
+          DESKTOP main panel
+          ================================================================ */}
       <section className="panel">
-        {/* Only mount Items when on desktop to avoid the double-mount. */}
         {!isMobile ? (
           itemsPanel ?? (
             <div className="empty-state empty-state--panel">
               <div className="empty-state-icon" aria-hidden="true">📋</div>
               <p className="empty-state-heading">Select a list to get started</p>
-              <p className="empty-state-sub">Create a list on the left, then add your tasks here.</p>
+              <p className="empty-state-sub">
+                Create a list on the left, then add your tasks here.
+              </p>
             </div>
           )
         ) : null}
       </section>
 
       {/* ================================================================
-          MOBILE: Screen 1 — My Lists (hidden on desktop via CSS)
+          MOBILE Screen 1 — My Lists
           ================================================================ */}
       <div className="mobile-screen mobile-screen--lists" aria-hidden={showDetail}>
         <div className="mobile-screen-inner">
@@ -265,19 +277,15 @@ export default function Lists({ onSignedOut, addToast }: ListsProps) {
       </div>
 
       {/* ================================================================
-          MOBILE: Screen 2 — List detail (hidden on desktop via CSS)
+          MOBILE Screen 2 — List detail
           ================================================================ */}
       <div
         className={`mobile-screen mobile-screen--detail${showDetail ? " mobile-screen--visible" : ""}`}
         aria-hidden={!showDetail}
       >
-        {/* Only mount Items when on mobile to avoid the double-mount. */}
         {isMobile && current && (
           <div className="mobile-screen-inner">
-            <button
-              className="mobile-back-btn"
-              onClick={() => history.back()}
-            >
+            <button className="mobile-back-btn" onClick={() => history.back()}>
               <span aria-hidden="true">‹</span> My Lists
             </button>
             {itemsPanel}
@@ -301,7 +309,8 @@ export default function Lists({ onSignedOut, addToast }: ListsProps) {
               />
             </div>
             <div className="dialog-actions">
-              <button type="button" className="btn-ghost" onClick={() => setDialog(null)} disabled={dialogBusy}>
+              <button type="button" className="btn-ghost"
+                onClick={() => setDialog(null)} disabled={dialogBusy}>
                 Cancel
               </button>
               <button
