@@ -5,6 +5,7 @@ import { ToastMessage } from "./Toast.tsx";
 interface AuthFormProps {
   onDone: (email: string) => void;
   addToast: (text: string, kind: ToastMessage["kind"]) => void;
+  onForgotPassword: () => void;
 }
 
 interface AuthResponse {
@@ -13,7 +14,7 @@ interface AuthResponse {
 
 type AuthMode = "login" | "signup";
 
-export default function AuthForm({ onDone, addToast }: AuthFormProps) {
+export default function AuthForm({ onDone, addToast, onForgotPassword }: AuthFormProps) {
   const [mode, setMode] = useState<AuthMode>("login");
   const [error, setError] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
@@ -91,6 +92,14 @@ export default function AuthForm({ onDone, addToast }: AuthFormProps) {
           <button type="submit" className="btn-primary btn-full" disabled={busy}>
             {busy ? "Please wait…" : isSignup ? "Create account" : "Sign in"}
           </button>
+
+          {!isSignup && (
+            <p className="auth-forgot">
+              <button type="button" className="btn-link" onClick={onForgotPassword}>
+                Forgot password?
+              </button>
+            </p>
+          )}
         </form>
 
         <p className="auth-switch">

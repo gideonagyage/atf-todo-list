@@ -1,3 +1,4 @@
+import sys as _sys
 import os
 from pathlib import Path
 
@@ -78,3 +79,14 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_THROTTLE_RATES": {"auth": "20/min"},
 }
+
+# Password reset tokens expire after 1 hour (default is 3 days).
+PASSWORD_RESET_TIMEOUT = 3600  # seconds
+
+# Brevo transactional email — read from environment, never hardcoded.
+# BREVO_API_KEY, BREVO_SENDER_EMAIL, and SITE_URL are consumed by todos/email.py.
+
+# Use the fast MD5 hasher during tests so test suites don't spend minutes
+# on bcrypt.  Never set this in production — DEBUG is never true there.
+if "test" in _sys.argv:
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
