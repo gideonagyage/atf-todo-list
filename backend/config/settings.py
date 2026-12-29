@@ -8,14 +8,20 @@ FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 
 # DEBUG is off unless you turn it on, so a forgotten setting is never unsafe.
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
-SECRET_KEY = os.environ.get("SECRET_KEY") or ("dev-only-key" if DEBUG else None)
+SECRET_KEY = os.environ.get("SECRET_KEY") or (
+    "dev-only-key" if DEBUG else None)
 if not SECRET_KEY:
     raise RuntimeError("Set SECRET_KEY (or DEBUG=true for local work).")
 
-ALLOWED_HOSTS = [h for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
+ALLOWED_HOSTS = [h for h in os.environ.get(
+    "ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
 if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
-CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS if h not in ("localhost", "127.0.0.1")]
+# Vercel sets VERCEL_URL to the deployment domain (no protocol prefix).
+if os.environ.get("VERCEL_URL"):
+    ALLOWED_HOSTS.append(os.environ["VERCEL_URL"])
+CSRF_TRUSTED_ORIGINS = [
+    f"https://{h}" for h in ALLOWED_HOSTS if h not in ("localhost", "127.0.0.1")]
 if DEBUG:
     CSRF_TRUSTED_ORIGINS += ["http://localhost:5173"]
 

@@ -4,9 +4,11 @@ backend/staticfiles/
 *.sqlite3
 __pycache__/
 .env
+.env.local
 .venv/
 venv/
 *.log
 *_output.txt
 *_stdout.txt
 *_stderr.txt
+.vercel/
