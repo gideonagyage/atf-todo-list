@@ -8,11 +8,11 @@ from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .models import Item, TodoList
 from .serializers import ItemSerializer, ListSerializer, LoginSerializer, SignupSerializer
+from .throttle import PostgresRateThrottle
 
 
 # ---------- accounts ----------
@@ -29,8 +29,7 @@ class MeView(APIView):
 
 class PublicAuthView(APIView):
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]  # slows down password guessing
-    throttle_scope = "auth"
+    throttle_classes = [PostgresRateThrottle]
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -41,7 +40,8 @@ class SignupView(PublicAuthView):
         try:
             user = serializer.save()
         except IntegrityError:
-            raise ValidationError({"email": ["An account with this email already exists."]})
+            raise ValidationError(
+                {"email": ["An account with this email already exists."]})
         login(request, user)
         return Response({"email": user.email}, status=status.HTTP_201_CREATED)
 

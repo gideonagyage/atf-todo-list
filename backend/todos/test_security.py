@@ -375,17 +375,19 @@ class BruteForceAndPasswordTests(APITestCase):
 
     def test_rate_limit_kicks_in_after_many_requests(self):
         """
-        The throttle is set to 20/min on the auth scope.  After 21 rapid
-        attempts the API must start returning 429.
-        NOTE: throttle state is per-process cache; cache.clear() in setUp
-        resets it.  This test may be environment-sensitive.
+        PostgresRateThrottle allows 20 requests per minute per IP.
+        After 21 rapid attempts the API must return 429.
+        The test database is shared in-process so DB state accumulates
+        across requests exactly as it would in production.
         """
+        from todos.models import AuthAttempt
+        AuthAttempt.objects.all().delete()
         for i in range(21):
             r = self.client.post("/api/auth/login/",
                                  {"email": "brute@sec.test",
                                      "password": f"wrong{i}"},
                                  format="json")
-        # The 21st (or earlier) must be throttled
+        # The 21st (or earlier) must be throttled.
         self.assertEqual(r.status_code, 429)
 
     def test_password_not_in_response_body(self):
@@ -519,3 +521,111 @@ class InputValidationTests(TwoUserSetup):
             "/api/auth/signup/", {"email": "dup@sec.test", "password": PASSWORD}, format="json")
         self.assertEqual(r.status_code, 400)
         self.assertIn("email", r.data)
+
+
+# ---------------------------------------------------------------------------
+# 7. PostgresRateThrottle unit tests
+# ---------------------------------------------------------------------------
+
+class PostgresRateThrottleTests(APITestCase):
+    """
+    Targeted tests for the Postgres-backed throttle.
+    These run against the in-process SQLite test DB, which supports the
+    INSERT ... ON CONFLICT ... DO UPDATE syntax used by the throttle.
+    """
+
+    def setUp(self):
+        from todos.models import AuthAttempt
+        AuthAttempt.objects.all().delete()
+        self.user = make_user("throttle@sec.test")
+
+    def _login(self, password=PASSWORD):
+        return self.client.post(
+            "/api/auth/login/",
+            {"email": "throttle@sec.test", "password": password},
+            format="json",
+        )
+
+    def test_first_twenty_attempts_pass(self):
+        """Requests 1–20 must not be throttled (may fail auth but not 429)."""
+        from todos.models import AuthAttempt
+        AuthAttempt.objects.all().delete()
+        for i in range(20):
+            r = self._login(password=f"wrong{i}")
+            self.assertNotEqual(r.status_code, 429,
+                f"Request {i+1} was throttled unexpectedly")
+
+    def test_twenty_first_attempt_throttled(self):
+        """The 21st attempt within the same window must return 429."""
+        from todos.models import AuthAttempt
+        AuthAttempt.objects.all().delete()
+        for i in range(20):
+            self._login(password=f"wrong{i}")
+        r = self._login(password="wrong20")
+        self.assertEqual(r.status_code, 429)
+
+    def test_throttle_resets_after_window(self):
+        """
+        Manipulating the stored window_start to a past window simulates the
+        window expiring.  The next request should be allowed (count resets).
+        """
+        import time
+        from todos.models import AuthAttempt
+
+        AuthAttempt.objects.all().delete()
+        # Fill the current window to the limit.
+        for i in range(20):
+            self._login(password=f"wrong{i}")
+
+        # Expire all rows by back-dating expires_at.
+        AuthAttempt.objects.update(expires_at=int(time.time()) - 1)
+
+        # Next request should succeed (the row is deleted as expired).
+        r = self._login(password="wrong_after_reset")
+        self.assertNotEqual(r.status_code, 429)
+
+    def test_different_ips_have_independent_counters(self):
+        """
+        Two clients with different REMOTE_ADDR values must each get their
+        own counter; exhausting one must not affect the other.
+        """
+        from todos.models import AuthAttempt
+        from rest_framework.test import APIClient
+
+        AuthAttempt.objects.all().delete()
+
+        client_a = APIClient(SERVER_NAME="testserver", REMOTE_ADDR="1.2.3.4")
+        client_b = APIClient(SERVER_NAME="testserver", REMOTE_ADDR="5.6.7.8")
+
+        # Exhaust client_a's quota.
+        for i in range(21):
+            client_a.post("/api/auth/login/",
+                          {"email": "throttle@sec.test", "password": f"w{i}"},
+                          format="json")
+
+        # client_b should still be under its own limit.
+        r = client_b.post("/api/auth/login/",
+                          {"email": "throttle@sec.test", "password": "nope"},
+                          format="json")
+        self.assertNotEqual(r.status_code, 429,
+            "client_b was incorrectly throttled by client_a's counter")
+
+    def test_authattempt_rows_cleaned_up(self):
+        """
+        Expired rows are deleted on the next request; the table must not
+        grow unboundedly.
+        """
+        import time
+        from todos.models import AuthAttempt
+
+        AuthAttempt.objects.all().delete()
+        self._login(password="wrong1")
+        self.assertEqual(AuthAttempt.objects.count(), 1)
+
+        # Expire the existing row.
+        AuthAttempt.objects.update(expires_at=int(time.time()) - 1)
+
+        # Next request triggers cleanup then inserts a fresh row.
+        self._login(password="wrong2")
+        # Only one row should exist (the fresh one for this window).
+        self.assertEqual(AuthAttempt.objects.count(), 1)

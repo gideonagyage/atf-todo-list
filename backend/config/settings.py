@@ -17,9 +17,11 @@ ALLOWED_HOSTS = [h for h in os.environ.get(
     "ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
 if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
-# Vercel sets VERCEL_URL to the deployment domain (no protocol prefix).
-if os.environ.get("VERCEL_URL"):
-    ALLOWED_HOSTS.append(os.environ["VERCEL_URL"])
+# Vercel sets VERCEL_URL for preview deployments and
+# VERCEL_PROJECT_PRODUCTION_URL for the stable production domain.
+for _vercel_var in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+    if os.environ.get(_vercel_var):
+        ALLOWED_HOSTS.append(os.environ[_vercel_var])
 CSRF_TRUSTED_ORIGINS = [
     f"https://{h}" for h in ALLOWED_HOSTS if h not in ("localhost", "127.0.0.1")]
 if DEBUG:
