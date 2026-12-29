@@ -1,0 +1,16 @@
+[project]
+name = "stepup-lists-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+# Runtime dependencies are declared in requirements.txt (kept for Render/pip compatibility).
+# Vercel reads requirements.txt automatically alongside pyproject.toml.
+
+[tool.vercel.scripts]
+# Runs after pip install, before the function is deployed.
+# collectstatic is run automatically by Vercel — no need to call it here.
+build = "python manage.py migrate --no-input && python manage.py seed_demo"
+
+[tool.vercel]
+# Vercel detects manage.py and reads WSGI_APPLICATION from settings.
+# Explicit entrypoint is not needed but shown here for clarity.
+# entrypoint = "config.wsgi:application"
