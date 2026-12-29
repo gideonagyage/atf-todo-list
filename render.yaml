@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: tick-todo
+    name: stepup-lists
     runtime: python
     plan: free
     buildCommand: ./build.sh
