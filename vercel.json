@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "django": {
+      "root": "backend"
+    },
+    "react": {
+      "root": "frontend"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)",    "destination": { "service": "django" } },
+    { "source": "/static/(.*)", "destination": { "service": "django" } },
+    { "source": "/(.*)",        "destination": { "service": "react"  } }
+  ]
+}
