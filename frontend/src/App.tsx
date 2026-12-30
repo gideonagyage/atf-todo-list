@@ -43,7 +43,24 @@ export default function App() {
       .catch(() => addToast("Cannot reach the server. Refresh to try again.", "error"));
   }, [addToast]);
 
-  useEffect(() => { check(); }, [check]);
+  useEffect(() => {
+    // Handle errors redirected back from the Google callback.
+    const sp = new URLSearchParams(window.location.search);
+    const err = sp.get("google_error");
+    if (err) {
+      const messages: Record<string, string> = {
+        invalid_state: "Sign-in failed: security check did not pass. Please try again.",
+        access_denied: "Google sign-in was cancelled.",
+        email_taken: "That Google account's email is already registered. Please sign in with your password.",
+        email_not_verified: "Your Google account's email is not verified.",
+        token_error: "Could not complete Google sign-in. Please try again.",
+        userinfo_error: "Could not retrieve your Google profile. Please try again.",
+      };
+      addToast(messages[err] ?? "Google sign-in failed. Please try again.", "error");
+      window.history.replaceState({}, "", "/");
+    }
+    check();
+  }, [check, addToast]);
 
   async function logout(): Promise<void> {
     try {

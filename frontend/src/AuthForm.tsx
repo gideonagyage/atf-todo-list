@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "./api.ts";
 import { ToastMessage } from "./Toast.tsx";
+import GoogleButton from "./GoogleButton.tsx";
 
 interface AuthFormProps {
   onDone: (email: string) => void;
@@ -101,6 +102,12 @@ export default function AuthForm({ onDone, addToast, onForgotPassword }: AuthFor
             </p>
           )}
         </form>
+
+        <div className="auth-divider">
+          <span>or</span>
+        </div>
+
+        <GoogleButton label={isSignup ? "Sign up with Google" : "Continue with Google"} />
 
         <p className="auth-switch">
           {isSignup ? "Already have an account?" : "New here?"}{" "}

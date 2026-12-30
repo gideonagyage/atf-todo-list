@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
-from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.csrf import csrf_exempt, csrf_protect, ensure_csrf_cookie
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .email import send_password_reset_email
+from . import google_auth
 from .models import Item, TodoList
 from .serializers import (
     ItemSerializer, ListSerializer, LoginSerializer,
@@ -198,3 +199,113 @@ class ClearCompleted(APIView):
         todo_list = get_object_or_404(TodoList, pk=list_id, owner=request.user)
         todo_list.items.filter(done=True).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- Google OAuth 2.0 ----------
+
+class GoogleAuthInitView(APIView):
+    """
+    GET  /api/auth/google/
+    Generates a state token, stores it in the session, and returns the
+    Google authorisation URL.  The frontend redirects the browser there.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        try:
+            url = google_auth.build_auth_url(request)
+        except RuntimeError as exc:
+            logger.error("Google OAuth not configured: %s", exc)
+            return Response(
+                {"detail": "Google sign-in is not configured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"url": url})
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class GoogleCallbackView(APIView):
+    """
+    GET  /api/auth/google/callback/?code=…&state=…
+
+    Validates state, exchanges the code for tokens, fetches the Google
+    profile, and either logs in or creates a local user.
+
+    Rules:
+    - Email must be verified by Google.
+    - Google users are identified by their "sub" (Google user ID) stored
+      in the profile field; a username of  google:<sub>  is used.
+    - If a password account already exists with that email, refuse to link
+      and tell the user to sign in with their password instead.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        site_url = os.environ.get(
+            "SITE_URL", "http://localhost:8000").rstrip("/")
+        error_base = f"{site_url}/?google_error="
+
+        # 1. State validation.
+        returned_state = request.GET.get("state", "")
+        if not google_auth.validate_state(request, returned_state):
+            return self._redirect(error_base + "invalid_state")
+
+        # 2. Check for OAuth errors from Google.
+        if request.GET.get("error"):
+            return self._redirect(error_base + "access_denied")
+
+        code = request.GET.get("code", "")
+        if not code:
+            return self._redirect(error_base + "no_code")
+
+        # 3. Exchange code for tokens.
+        try:
+            token_response = google_auth.exchange_code(code)
+        except Exception as exc:
+            logger.error("Google token exchange failed: %s", exc)
+            return self._redirect(error_base + "token_error")
+
+        # 4. Fetch userinfo.
+        try:
+            userinfo = google_auth.get_userinfo(
+                token_response.get("access_token", ""))
+        except Exception as exc:
+            logger.error("Google userinfo fetch failed: %s", exc)
+            return self._redirect(error_base + "userinfo_error")
+
+        # 5. Require verified email.
+        if not userinfo.get("email_verified"):
+            return self._redirect(error_base + "email_not_verified")
+
+        sub = userinfo.get("sub", "")
+        email = (userinfo.get("email") or "").lower()
+        if not sub or not email:
+            return self._redirect(error_base + "missing_claims")
+
+        google_username = f"google:{sub}"
+
+        # 6. Find or create the Google account.
+        try:
+            user = User.objects.get(username=google_username)
+        except User.DoesNotExist:
+            # Check whether a password account already holds this email.
+            if User.objects.filter(
+                    username=email).exclude(
+                    username=google_username).exists():
+                return self._redirect(error_base + "email_taken")
+            # Create a new Google-linked account (unusable password).
+            user = User.objects.create_user(
+                username=google_username,
+                email=email,
+                password=None,
+            )
+
+        # 7. Log in and redirect to the app root.
+        login(request, user,
+              backend="django.contrib.auth.backends.ModelBackend")
+        return self._redirect(site_url + "/")
+
+    @staticmethod
+    def _redirect(url: str):
+        from django.http import HttpResponseRedirect
+        return HttpResponseRedirect(url)
