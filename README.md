@@ -278,6 +278,8 @@ Configure the production application variables:
 - `SITE_URL`
 - `VERCEL_ORG_ID`
 - `VERCEL_PROJECT_ID`
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
 
 Ensure that the Neon connection string and Django secret key are configured for the Production environment.
 
