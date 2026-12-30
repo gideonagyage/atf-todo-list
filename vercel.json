@@ -7,12 +7,33 @@
       "entrypoint": "config.wsgi:application"
     },
     "react": {
-      "root": "frontend"
+      "root": "frontend",
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ]
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)",    "destination": { "service": "django" } },
-    { "source": "/static/(.*)", "destination": { "service": "django" } },
-    { "source": "/(.*)",        "destination": { "service": "react"  } }
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "django"
+      }
+    },
+    {
+      "source": "/static/(.*)",
+      "destination": {
+        "service": "django"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "react"
+      }
+    }
   ]
 }
