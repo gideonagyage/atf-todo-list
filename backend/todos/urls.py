@@ -10,6 +10,8 @@ urlpatterns = [
     path("auth/password-reset/", views.PasswordResetRequestView.as_view()),
     path("auth/password-reset/confirm/",
          views.PasswordResetConfirmView.as_view()),
+    path("auth/google/", views.GoogleAuthInitView.as_view()),
+    path("auth/google/callback/", views.GoogleCallbackView.as_view()),
     path("lists/", views.ListCollection.as_view()),
     path("lists/<int:pk>/", views.ListDetail.as_view()),
     path("lists/<int:list_id>/items/", views.ItemCollection.as_view()),
