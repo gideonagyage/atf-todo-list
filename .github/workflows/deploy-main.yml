@@ -1,12 +1,17 @@
+
 name: CI & Deploy Main to Vercel
 
 on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -39,6 +44,10 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     environment: production
+
+    permissions:
+      contents: read
+
     steps:
       - uses: actions/checkout@v4
 
@@ -47,12 +56,24 @@ jobs:
           node-version: "22"
 
       - name: Install Vercel CLI
-        run: npm i -g vercel@latest
+        run: npm install --global vercel@latest
 
       - name: Install uv
         uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+
+      - name: Verify Python lockfile
+        working-directory: backend
+        run: |
+          pwd
+          ls -la uv.lock pyproject.toml
+          uv lock --check
+
+      - name: Install Python dependencies
+        working-directory: backend
+        run: |
+          uv sync --locked
 
       - name: Run production database migrations
         working-directory: backend
@@ -60,15 +81,24 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DEBUG: "false"
         run: |
-          uv sync --locked
           uv run --no-sync python manage.py migrate --no-input
 
-      - name: Pull, build, and deploy single Vercel project
+      - name: Pull Vercel environment
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Build Vercel project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
           vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
           vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
