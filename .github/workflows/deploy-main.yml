@@ -54,6 +54,15 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Run production database migrations
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DEBUG: "false"
+        run: |
+          uv sync --locked
+          uv run --no-sync python manage.py migrate --no-input
+
       - name: Pull, build, and deploy single Vercel project
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
